@@ -1,0 +1,150 @@
+diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
+index b22ae42d..f658d512 100644
+--- a/apps/web/src/components/settings/ThemeSettings.tsx
++++ b/apps/web/src/components/settings/ThemeSettings.tsx
+@@ -5,6 +5,7 @@ import {
+   PaintbrushIcon,
+   PenLineIcon,
+   PlusIcon,
++  RefreshCwIcon,
+   SunIcon,
+   Trash2Icon,
+   UploadIcon,
+@@ -53,7 +54,8 @@ import {
+   type ThemeMode,
+ } from "./ThemePreviewCircles";
+ import { ThemeWireframe } from "./ThemeWireframe";
+-import { T, useGT, plural, part } from "gt-react";
++import { reloadThemeFromFile, themeFileName, useThemeFileLink } from "../../themeFileReload";
++import { T, Var, useGT, plural, part } from "gt-react";
+ 
+ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
+   T3_CHAT_THEME,
+@@ -112,6 +114,8 @@ function ThemeLibraryCard({
+   onDuplicate,
+   onDownload,
+   onRemove,
++  onReload,
++  reloadPath,
+   variantNavigation,
+ }: {
+   theme: ThemeCardDefinition;
+@@ -123,6 +127,8 @@ function ThemeLibraryCard({
+   onDuplicate?: () => void;
+   onDownload?: () => void;
+   onRemove?: () => void;
++  onReload?: (chooseFile: boolean) => void;
++  reloadPath?: string | null;
+   variantNavigation?: {
+     collectionLabel: string;
+     options: ReadonlyArray<{
+@@ -350,8 +356,45 @@ function ThemeLibraryCard({
+                 </button>
+               </div>
+             </div>
+-            {onEdit || onDuplicate || onDownload || onRemove ? (
++            {onEdit || onDuplicate || onDownload || onRemove || onReload ? (
+               <div className="flex shrink-0 items-center gap-1">
++                {onReload ? (
++                  <SharedTooltipTrigger
++                    render={
++                      <Button
++                        aria-label={
++                          reloadPath
++                            ? gt`Reload ${{ label: theme.label }} from ${{ file: themeFileName(reloadPath) }}`
++                            : gt`Reload ${{ label: theme.label }} from a file`
++                        }
++                        size="icon-xs"
++                        variant="ghost"
++                        onClick={(event) => {
++                          event.stopPropagation();
++                          onReload(event.altKey);
++                        }}
++                      >
++                        <RefreshCwIcon />
++                      </Button>
++                    }
++                    label={
++                      reloadPath ? (
++                        <span className="flex flex-col">
++                          <span>
++                            <T>
++                              Reload from <Var>{themeFileName(reloadPath)}</Var>
++                            </T>
++                          </span>
++                          <span className="opacity-70">
++                            <T>Option-click to choose another file</T>
++                          </span>
++                        </span>
++                      ) : (
++                        <T>Reload from file…</T>
++                      )
++                    }
++                  />
++                ) : null}
+                 {onDuplicate ? (
+                   <SharedTooltipTrigger
+                     render={
+@@ -467,6 +510,7 @@ function CustomThemeCollectionCard({
+   onEdit,
+   onDownload,
+   onRemove,
++  onReload,
+ }: {
+   themes: ReadonlyArray<ThemeDefinition>;
+   activeModesFor: (themeId: string) => ReadonlyArray<ThemeMode>;
+@@ -476,6 +520,7 @@ function CustomThemeCollectionCard({
+   onEdit: (theme: ThemeDefinition) => void;
+   onDownload: (theme: ThemeDefinition) => void;
+   onRemove: (theme: ThemeDefinition) => void;
++  onReload: (theme: ThemeDefinition, chooseFile: boolean) => void;
+ }) {
+   const [variantIndex, setVariantIndex] = useState(() => {
+     const activeIndex = themes.findIndex((theme) => activeModesFor(theme.id).length > 0);
+@@ -483,6 +528,7 @@ function CustomThemeCollectionCard({
+   });
+   const safeIndex = Math.min(variantIndex, themes.length - 1);
+   const theme = themes[safeIndex];
++  const reloadPath = useThemeFileLink(theme?.id ?? "");
+ 
+   if (variantIndex !== safeIndex) setVariantIndex(safeIndex);
+ 
+@@ -509,6 +555,8 @@ function CustomThemeCollectionCard({
+       onDuplicate={() => onDuplicate(theme)}
+       onEdit={() => onEdit(theme)}
+       onRemove={() => onRemove(theme)}
++      onReload={(chooseFile) => onReload(theme, chooseFile)}
++      reloadPath={reloadPath}
+       onUse={selectCollectionDefaults}
+       onUseMode={(mode) => onUseMode(theme, mode)}
+       theme={getThemeCardDefinition(theme)}
+@@ -862,6 +910,29 @@ export function ThemeLibrary({
+             })
+           }
+           onRemove={(customTheme) => handleRemoveTheme(customTheme, themes)}
++          onReload={(customTheme, chooseFile) => {
++            void reloadThemeFromFile(customTheme, { chooseFile }).then(
++              (result) => {
++                if (result.status !== "reloaded") return;
++                toastManager.add(
++                  stackedThreadToast({
++                    type: "success",
++                    title: gt`${{ label: result.theme.label }} reloaded`,
++                    description: themeFileName(result.path),
++                  }),
++                );
++              },
++              (cause: unknown) => {
++                toastManager.add(
++                  stackedThreadToast({
++                    type: "error",
++                    title: gt`Couldn’t reload ${{ label: customTheme.label }}`,
++                    description: cause instanceof Error ? cause.message : String(cause),
++                  }),
++                );
++              },
++            );
++          }}
+           onUse={(customTheme) => {
+             const modes = getThemeModes(customTheme);
+             if (modes.length === 1) assignHalf(modes[0]!, customTheme.id);
